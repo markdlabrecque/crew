@@ -2,6 +2,18 @@
 
 A team of interactive Claude Code agents that message each other through a daemon. See [PLAN.md](PLAN.md).
 
+## Install
+
+```
+bun run install-local
+```
+
+This builds Crew, then copies `crew`, `crew-daemon` and `crew-hook` into `~/.config/crew/bin`
+(`$XDG_CONFIG_HOME/crew/bin`), replacing older copies. The daemon and the desktop app find them there, so the
+desktop app's launcher entry needs no `CREW_*` variables. The first run also creates `~/.config/crew/daemon.env` from
+[config/daemon.env.example](config/daemon.env.example). Edit it to set your own variables (such as `CREW_CLAUDE`);
+later runs leave it alone. See [docs/app.md](docs/app.md) for how the lookup and `daemon.env` loading work.
+
 ## Hermes
 
 Link the skill into Hermes, from this repo's main checkout:

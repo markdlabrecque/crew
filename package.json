@@ -9,6 +9,7 @@
     "build": "turbo run build --filter=@crew/cli --filter=@crew/daemon --filter=@crew/hooks",
     "check": "turbo run //#format:check //#lint typecheck test",
     "format": "oxfmt",
+    "install-local": "bun scripts/install-local.ts",
     "format:check": "oxfmt --check",
     "lint": "oxlint --deny-warnings .",
     "typecheck": "turbo run typecheck",
