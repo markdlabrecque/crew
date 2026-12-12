@@ -41,7 +41,7 @@ export const install = ({ repoRoot, configDir }: { repoRoot: string; configDir: 
 };
 
 const main = (): void => {
-  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const repoRoot = resolve(import.meta.dir, '..');
   const build = Bun.spawnSync(['bun', 'run', 'build'], { cwd: repoRoot, stdout: 'inherit', stderr: 'inherit' });
   if (build.exitCode !== 0) {
     process.exit(build.exitCode ?? 1);
