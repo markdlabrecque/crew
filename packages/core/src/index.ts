@@ -16,3 +16,5 @@ export type { SendResult } from './inbox/inbox.ts';
 export { InboxMigrations, MessageRow, SeatRow, SessionRow } from './inbox/schema.ts';
 export { Account, loadTeamSpec, SeatSpec, TeamSpec, TeamSpecError } from './team-spec.ts';
 export type { TeamSpecOverrides } from './team-spec.ts';
+export { crewConfigDir, DaemonEnvError, findCrewBinary, parseDaemonEnv } from './config.ts';
+export type { BinaryLookup } from './config.ts';

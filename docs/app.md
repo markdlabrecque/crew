@@ -7,8 +7,11 @@ line, prints that line to its own stdout and opens the window on that URL. Closi
 keeps running in the tray. When the app quits (Quit in the tray menu) it kills the `crew ui` child. The daemon is never
 stopped. If `crew daemon start` exits non-zero, the app prints its stderr and exits 1 without a window.
 
-Both sidecars get the app's environment unchanged (`HC_SESSION`, `CREW_SOCKET`, `CREW_STATE_DIR`, `CREW_DAEMON` and
-so on), so the app must be launched from a shell that has it.
+Both sidecars get the app's environment unchanged. The app doesn't need a shell for the daemon to find its binaries:
+`crew daemon start` looks for `crew-daemon` (and the daemon for `crew` and `crew-hook`) in `CREW_DAEMON` / `CREW_BIN` /
+`CREW_HOOK`, beside the running binary, in `~/.config/crew/bin` (`$XDG_CONFIG_HOME/crew/bin`), then on PATH. User
+variables for the daemon (`HC_SESSION`, `CREW_STATE_DIR` and so on) go in `~/.config/crew/daemon.env`, as `KEY=VALUE`
+lines (`#` comments, a leading `~/` expands). A variable already set in the environment wins over the file.
 
 ## Build
 
@@ -31,7 +34,7 @@ The binary is `packages/app/src-tauri/target/release/crew-app`, with the sidecar
 
 ## Run
 
-Launch it from a shell, so it inherits the environment:
+Launch it from a shell, or from a launcher when the settings above live in `daemon.env`:
 
 ```sh
 packages/app/src-tauri/target/release/crew-app

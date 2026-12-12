@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
+import { crewConfigDir, DaemonEnvError, findCrewBinary, parseDaemonEnv } from '@crew/core';
 import { resolveHcSession, resolveSocketPath, resolveStateDir } from '@crew/api/schemas';
 
 export const daemonUsage = 'usage: crew daemon <start|stop>';
@@ -89,7 +90,27 @@ export const migrateStateDir = (env: Env): { readonly from: string; readonly to:
   return { from, to };
 };
 
-const start = async (env: Env) => {
+/** The calling environment plus `<config>/bin` first on PATH and daemon.env's variables (the caller's win). */
+const daemonEnv = (env: Env) => {
+  const configDir = crewConfigDir(env);
+  const file = join(configDir, 'daemon.env');
+  const fromFile = existsSync(file) ? parseDaemonEnv(readFileSync(file, 'utf8'), homedir()) : {};
+  const path = { ...fromFile, ...env }['PATH'];
+  const binDir = join(configDir, 'bin');
+  return { ...fromFile, ...env, PATH: path === undefined || path === '' ? binDir : `${binDir}${delimiter}${path}` };
+};
+
+const start = async (callerEnv: Env) => {
+  let env: ReturnType<typeof daemonEnv>;
+  try {
+    env = daemonEnv(callerEnv);
+  } catch (error) {
+    if (error instanceof DaemonEnvError) {
+      process.stderr.write(`crew: ${join(crewConfigDir(callerEnv), 'daemon.env')}: ${error.message}\n`);
+      return 1;
+    }
+    throw error;
+  }
   const moved = migrateStateDir(env);
   if (moved !== undefined) {
     process.stdout.write(`moved ${moved.from} to ${moved.to}\n`);
@@ -111,13 +132,15 @@ const start = async (env: Env) => {
   // A socket left by a crashed daemon would pass the wait below at once.
   rmSync(socket, { force: true });
   const log = openSync(join(stateDir, 'daemon.log'), 'a');
-  const binary = env['CREW_DAEMON'] ?? 'crew-daemon';
+  const lookup = findCrewBinary('crew-daemon', { env, configDir: crewConfigDir(env) });
+  const binary = lookup.path ?? 'crew-daemon';
   let child: ReturnType<typeof Bun.spawn>;
   try {
     child = Bun.spawn([binary], { detached: true, stdin: 'ignore', stdout: log, stderr: log, env: { ...env } });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`crew: cannot start ${binary}: ${reason}\n`);
+    const looked = lookup.path === undefined ? ` (looked in: ${lookup.searched.join('; ')})` : '';
+    process.stderr.write(`crew: cannot start ${binary}: ${reason}${looked}\n`);
     return 1;
   }
   child.unref();

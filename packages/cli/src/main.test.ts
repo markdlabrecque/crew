@@ -178,6 +178,37 @@ describe('crew daemon', () => {
     expect(existsSync(env.CREW_SOCKET)).toBe(false);
   });
 
+  it('start loads daemon.env, with the calling environment winning', async () => {
+    const config = join(dir, 'xdg');
+    mkdirSync(join(config, 'crew'), { recursive: true });
+    writeFileSync(join(config, 'crew', 'daemon.env'), '# vars\nFROM_FILE=file\nBOTH=file\n');
+    const dump = join(dir, 'env-daemon.ts');
+    writeFileSync(
+      dump,
+      "#!/usr/bin/env bun\nBun.serve({ unix: process.env['CREW_SOCKET'] ?? '', fetch: () => new Response('ok') });\nconsole.log(`vars ${process.env['FROM_FILE']} ${process.env['BOTH']} ${process.env['PATH']}`);\n",
+    );
+    chmodSync(dump, 0o755);
+    const started = await runCrew(['daemon', 'start'], {
+      ...env,
+      CREW_DAEMON: dump,
+      XDG_CONFIG_HOME: config,
+      BOTH: 'caller',
+    });
+    expect(started.code).toBe(0);
+    const log = readFileSync(join(dir, 'state', 'daemon.log'), 'utf8');
+    expect(log).toContain(`vars file caller ${join(config, 'crew', 'bin')}:`);
+  });
+
+  it('start fails naming the file and line of a malformed daemon.env', async () => {
+    const config = join(dir, 'xdg');
+    mkdirSync(join(config, 'crew'), { recursive: true });
+    writeFileSync(join(config, 'crew', 'daemon.env'), 'A=1\nbroken\n');
+    const result = await runCrew(['daemon', 'start'], { ...env, XDG_CONFIG_HOME: config });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(`${join(config, 'crew', 'daemon.env')}: line 2`);
+    expect(existsSync(join(dir, 'state', 'daemon.pid'))).toBe(false);
+  });
+
   it('start reports a missing hc', async () => {
     const only = join(dir, 'only-bun');
     mkdirSync(only);
