@@ -1,7 +1,7 @@
 import { HttpApiBuilder } from 'effect/http-api';
 import { Clock, Effect, Layer } from 'effect';
 import { CrewApi } from '@crew/api/http';
-import { AccountNeedsLauncher, InboxMessageNotFound, SeatNotFound, InboxWrongState } from '@crew/api/schemas';
+import { InboxMessageNotFound, SeatNotFound, InboxWrongState } from '@crew/api/schemas';
 import type {
   PostToolUseInput,
   DownRequest,
@@ -12,7 +12,6 @@ import type {
   UpRequest,
 } from '@crew/api/schemas';
 import { Inbox } from '@crew/core';
-import type { Account } from '@crew/core';
 import type { MessageRow, SeatRow } from '@crew/core';
 
 import { readFileSync } from 'node:fs';
@@ -129,7 +128,6 @@ interface StartSeatInput {
   readonly seat: string;
   readonly cwd: string;
   readonly team: string;
-  readonly account?: Account | undefined;
   /** The built guidance text, passed to claude with --append-system-prompt. */
   readonly guidance: string;
   /** The Claude session to resume; when set, claude starts with `--resume <id>`. */
@@ -150,7 +148,6 @@ export const startSeat = Effect.fn('handlers.startSeat')(function* (request: Sta
     cwd: request.cwd,
     runtime: 'claude-code',
     team: request.team,
-    account: request.account,
     guidance: request.guidance,
   });
   const launched = yield* host.launch({
@@ -161,7 +158,6 @@ export const startSeat = Effect.fn('handlers.startSeat')(function* (request: Sta
       settingsFile: config.settingsFile,
       socket: config.socket,
       env: config.env,
-      account: request.account,
       guidance: request.guidance,
       sessionId: request.sessionId,
     }),
@@ -182,7 +178,7 @@ export const startSeat = Effect.fn('handlers.startSeat')(function* (request: Sta
 });
 
 /**
- * Starts a dead seat again with `--resume <sessionId>` using its stored cwd (or the fallback), account and guidance.
+ * Starts a dead seat again with `--resume <sessionId>` using its stored cwd (or the fallback) and guidance.
  * Returns the settled start result plus the cwd used.
  */
 export const resumeSeat = Effect.fn('handlers.resumeSeat')(function* (
@@ -195,7 +191,6 @@ export const resumeSeat = Effect.fn('handlers.resumeSeat')(function* (
     seat: row.name,
     cwd,
     team,
-    account: row.account ?? undefined,
     guidance: row.guidance ?? '',
     sessionId,
   });
@@ -204,12 +199,10 @@ export const resumeSeat = Effect.fn('handlers.resumeSeat')(function* (
 
 /**
  * Resumes every dead seat of a team whose latest session has a Claude session id and was not stopped by `crew down`.
- * A pinned seat without the launcher is skipped with a warning; a resume that ends dead is left dead. One seat's
- * failure never stops the rest.
+ * A resume that ends dead is left dead. One seat's failure never stops the rest.
  */
 export const restoreSeats = Effect.fn('handlers.restoreSeats')(function* () {
   const inbox = yield* Inbox;
-  const config = yield* LaunchConfig;
   for (const snapshot of yield* inbox.seats()) {
     if (snapshot.state !== 'dead' || snapshot.team === null) {
       continue;
@@ -230,10 +223,6 @@ export const restoreSeats = Effect.fn('handlers.restoreSeats')(function* () {
       if (sessionId === undefined) {
         return;
       }
-      if (row.account !== null && config.env['CREW_CLAUDE'] === undefined) {
-        yield* Effect.logWarning(`not resuming ${row.name}: its account pin needs CREW_CLAUDE to be set`);
-        return;
-      }
       const resumed = yield* resumeSeat(row, team, sessionId, row.cwd);
       if (resumed.state === 'dead') {
         yield* Effect.logWarning(`resume of ${row.name} ended dead; it stays dead until crew up`);
@@ -247,7 +236,6 @@ export const restoreSeats = Effect.fn('handlers.restoreSeats')(function* () {
 interface PlannedSeat {
   readonly address: string;
   readonly cwd: string;
-  readonly account: Account | undefined;
   readonly guidanceFile: string;
   /** The seat's row when it is live. */
   readonly row: SeatRow | undefined;
@@ -256,10 +244,9 @@ interface PlannedSeat {
 
 /**
  * Brings a team up from a decoded spec, seats in spec order, as `name@team`. A live seat (registered, not dead) is
- * left alone (`running`). A dead seat with a resumable session is started again with `--resume` using its stored cwd,
- * account and guidance (`resumed`); if that resume dies at once it is started fresh from the spec
- * (`fresh_after_failed_resume`). Any other seat starts fresh from the spec (`fresh`). Refuses, starting nothing, when a
- * seat to launch needs an account pin but there is no launcher.
+ * left alone (`running`). A dead seat with a resumable session is started again with `--resume` using its stored cwd
+ * and guidance (`resumed`); if that resume dies at once it is started fresh from the spec
+ * (`fresh_after_failed_resume`). Any other seat starts fresh from the spec (`fresh`).
  */
 export const up = Effect.fn('handlers.up')(function* (spec: UpRequest) {
   const inbox = yield* Inbox;
@@ -275,22 +262,9 @@ export const up = Effect.fn('handlers.up')(function* (spec: UpRequest) {
     planned.push({
       address,
       cwd: seat.cwd,
-      account: seat.account ?? spec.account,
       guidanceFile: seat.guidance,
       row: live ? row : undefined,
       resume,
-    });
-  }
-  const pinned = planned.filter(
-    (seat) =>
-      seat.row === undefined &&
-      (seat.resume === undefined ? seat.account : (seat.resume.row.account ?? undefined)) !== undefined,
-  );
-  if (pinned.length > 0 && config.env['CREW_CLAUDE'] === undefined) {
-    return yield* new AccountNeedsLauncher({
-      seats: pinned.map((seat) => seat.address),
-      message:
-        'an account pin needs CREW_CLAUDE (the launcher) to be set for the daemon: plain claude does not accept --work or --personal',
     });
   }
   const startFresh = (seat: PlannedSeat) =>
@@ -309,7 +283,6 @@ export const up = Effect.fn('handlers.up')(function* (spec: UpRequest) {
         seat: seat.address,
         cwd: seat.cwd,
         team: spec.team,
-        account: seat.account,
         guidance,
       });
     });
@@ -458,11 +431,7 @@ const SeatsLive = HttpApiBuilder.group(CrewApi, 'seats', (handlers) =>
 
 const TeamsLive = HttpApiBuilder.group(CrewApi, 'teams', (handlers) =>
   handlers
-    .handle('up', ({ payload }) =>
-      up(payload).pipe(
-        Effect.catch((error) => (error._tag === 'AccountNeedsLauncher' ? Effect.fail(error) : Effect.die(error))),
-      ),
-    )
+    .handle('up', ({ payload }) => up(payload).pipe(Effect.orDie))
     .handle('down', ({ payload }) => down(payload).pipe(Effect.orDie))
     .handle('messages', ({ params }) => teamMessages(params.team).pipe(Effect.orDie)),
 );

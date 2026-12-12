@@ -38,22 +38,14 @@ const up = (spec: string, overrides: TeamSpecOverrides, socket: string) =>
     if (decoded._tag === 'Failure') {
       return { out: '', err: `crew: ${decoded.failure.message}\n`, code: 1 } satisfies Outcome;
     }
-    const result = yield* client.teams.up({ payload: decoded.success }).pipe(
-      Effect.map((value) => ({ ok: true as const, value })),
-      Effect.catchTags({
-        AccountNeedsLauncher: (e) => Effect.succeed({ ok: false as const, message: e.message }),
-      }),
-    );
-    if (!result.ok) {
-      return { out: '', err: `crew: up failed: ${result.message}\n`, code: 1 } satisfies Outcome;
-    }
+    const result = yield* client.teams.up({ payload: decoded.success });
     const lines: Array<string> = [];
     const warnings: Array<string> = [];
     const notes: Array<string> = [];
-    const { seats } = result.value;
+    const { seats } = result;
     if (seats.every((seat) => seat.outcome === 'running')) {
       return {
-        out: `team ${result.value.team} is already running; nothing changed\n`,
+        out: `team ${result.team} is already running; nothing changed\n`,
         err: '',
         code: 0,
       } satisfies Outcome;

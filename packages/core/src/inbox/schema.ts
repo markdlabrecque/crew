@@ -4,7 +4,6 @@ import { SqliteMigrator } from '@effect/sql-sqlite-bun';
 
 import { MessageState, SeatRuntime, SeatState } from '../seat.ts';
 import { Schema } from 'effect';
-import { Account } from '../team-spec.ts';
 
 /** A row of the `seats` table. `updated_at` is epoch milliseconds. */
 export const SeatRow = Schema.Struct({
@@ -14,7 +13,6 @@ export const SeatRow = Schema.Struct({
   cwd: Schema.NullOr(Schema.String),
   runtime: Schema.NullOr(SeatRuntime),
   team: Schema.NullOr(Schema.String),
-  account: Schema.NullOr(Account),
   guidance: Schema.NullOr(Schema.String),
 });
 export type SeatRow = typeof SeatRow.Type;

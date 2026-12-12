@@ -554,10 +554,10 @@ const sessionFor = (seat: string, id: string | undefined) =>
     }
     yield* inbox.seatEvent(seat, { _tag: 'Finished', exitCode: 1 });
   });
-const registerDead = (seat: string, cwd: string, guidance: string, account?: 'work' | 'personal') =>
+const registerDead = (seat: string, cwd: string, guidance: string) =>
   Effect.gen(function* () {
     const inbox = yield* Inbox;
-    yield* inbox.registerSeat(seat, { cwd, runtime: 'claude-code', team: 't', account, guidance });
+    yield* inbox.registerSeat(seat, { cwd, runtime: 'claude-code', team: 't', guidance });
   });
 
 describe('up', () => {
@@ -566,25 +566,13 @@ describe('up', () => {
   writeFileSync(join(dir, 'b.md'), 'Role of b.');
   const spec = {
     team: 't',
-    account: 'work' as const,
     seats: [
       { name: 'a', cwd: '/wa', guidance: join(dir, 'a.md') },
-      { name: 'b', cwd: '/wb', guidance: join(dir, 'b.md'), account: 'personal' as const },
+      { name: 'b', cwd: '/wb', guidance: join(dir, 'b.md') },
     ],
   };
 
-  it.effect('refuses a pinned account when CREW_CLAUDE is unset, before any launch', () => {
-    const fake = makeFake('idle', [], undefined, {});
-    return Effect.gen(function* () {
-      const error = yield* Effect.flip(up(spec));
-      expect(error._tag).toBe('AccountNeedsLauncher');
-      expect(error.message).toContain('CREW_CLAUDE');
-      expect(fake.launched).toEqual([]);
-      expect(yield* (yield* Inbox).seats()).toEqual([]);
-    }).pipe(Effect.provide(fake.layer));
-  });
-
-  it.effect('starts every seat as name@team with the account override winning', () => {
+  it.effect('starts every seat as name@team from PATH or CREW_CLAUDE', () => {
     const fake = makeFake('working');
     return Effect.gen(function* () {
       const result = yield* up(spec);
@@ -602,7 +590,6 @@ describe('up', () => {
           'CREW_SEAT=a@t',
           'CREW_SOCKET=/r.sock',
           '/bin/router',
-          '--work',
           '--settings',
           '/s.json',
           '--append-system-prompt',
@@ -612,7 +599,6 @@ describe('up', () => {
           'CREW_SEAT=b@t',
           'CREW_SOCKET=/r.sock',
           '/bin/router',
-          '--personal',
           '--settings',
           '/s.json',
           '--append-system-prompt',
@@ -626,11 +612,6 @@ describe('up', () => {
       expect((yield* (yield* Inbox).seatsOfTeam('t')).map((row) => row.guidance)).toEqual([
         promptA,
         fake.argvs[1]?.at(-1),
-      ]);
-      const rows = yield* (yield* Inbox).seatsOfTeam('t');
-      expect(rows.map((row) => [row.name, row.account])).toEqual([
-        ['a@t', 'work'],
-        ['b@t', 'personal'],
       ]);
     }).pipe(Effect.provide(fake.layer));
   });
@@ -654,11 +635,11 @@ describe('up', () => {
     }).pipe(Effect.provide(fake.layer));
   });
 
-  it.effect('resumes a crashed seat with its stored cwd, account and guidance, leaving the live one', () => {
+  it.effect('resumes a crashed seat with its stored cwd and guidance, leaving the live one', () => {
     const fake = makeFake('idle');
     return Effect.gen(function* () {
       const inbox = yield* Inbox;
-      yield* registerDead('a@t', '/stored', 'stored guidance', 'personal');
+      yield* registerDead('a@t', '/stored', 'stored guidance');
       yield* sessionFor('a@t', 'c1');
       yield* registerDead('b@t', '/wb', 'g');
       const result = yield* up(spec);
@@ -669,7 +650,7 @@ describe('up', () => {
       expect(result.seats[0]?.cwd).toBe('/stored');
       expect(fake.launched).toEqual(['a@t']);
       const argv = fake.argvs[0] ?? [];
-      expect(argv).toContain('--personal');
+      expect(argv).not.toContain('--personal');
       expect(argv.slice(argv.indexOf('--resume'), argv.indexOf('--resume') + 2)).toEqual(['--resume', 'c1']);
       expect(argv.at(-1)).toBe('stored guidance');
       expect((yield* inbox.seat('a@t'))?.guidance).toBe('stored guidance');
@@ -701,7 +682,7 @@ describe('up', () => {
   it.live('starts fresh from the spec when the resume dies at once', () => {
     const fake = makeFake('working', [{ _tag: 'Finished', exitCode: 1 }], undefined, undefined, undefined, 500);
     return Effect.gen(function* () {
-      yield* registerDead('a@t', '/stored', 'old', 'personal');
+      yield* registerDead('a@t', '/stored', 'old');
       yield* sessionFor('a@t', 'c1');
       const result = yield* up({ ...spec, seats: spec.seats.slice(0, 1) });
       expect(result.seats[0]?.outcome).toBe('fresh_after_failed_resume');
@@ -709,19 +690,6 @@ describe('up', () => {
       expect(fake.argvs[0]).toContain('--resume');
       expect(fake.argvs[1]).not.toContain('--resume');
       expect(fake.argvs[1]?.at(-1)).toContain('Role of a.');
-    }).pipe(Effect.provide(fake.layer));
-  });
-
-  it.effect('checks the launcher only for seats it will launch, with the account each launches with', () => {
-    const fake = makeFake('idle', [], undefined, {});
-    return Effect.gen(function* () {
-      yield* registerDead('a@t', '/wa', 'g');
-      yield* sessionFor('a@t', 'c1');
-      yield* registerDead('b@t', '/wb', 'g');
-      yield* sessionFor('b@t', undefined);
-      const error = yield* Effect.flip(up(spec));
-      expect(error._tag).toBe('AccountNeedsLauncher');
-      expect(error._tag === 'AccountNeedsLauncher' ? error.seats : []).toEqual(['b@t']);
     }).pipe(Effect.provide(fake.layer));
   });
 });

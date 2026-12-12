@@ -3,10 +3,6 @@ import { dirname, resolve } from 'node:path';
 
 import { Data, Effect, Schema } from 'effect';
 
-/** The Claude Code account a team or seat runs under. */
-export const Account = Schema.Literals(['work', 'personal']);
-export type Account = typeof Account.Type;
-
 // hc's name characters without the dot, which stands in for the "@" of a seat address.
 const Name = Schema.String.check(
   Schema.isPattern(/^[a-z0-9][a-z0-9_-]*$/, {
@@ -19,7 +15,6 @@ export const SeatSpec = Schema.Struct({
   cwd: Schema.String,
   /** Path to the seat's guidance file. */
   guidance: Schema.String,
-  account: Schema.optionalKey(Account),
 });
 export type SeatSpec = typeof SeatSpec.Type;
 
@@ -38,7 +33,6 @@ const MAX_ADDRESS = 32;
 
 export const TeamSpec = Schema.Struct({
   team: Name,
-  account: Schema.optionalKey(Account),
   seats: Schema.Array(SeatSpec).check(Schema.isNonEmpty(), uniqueSeatNames),
 }).check(
   Schema.makeFilter<{ readonly team: string; readonly seats: ReadonlyArray<SeatSpec> }>((spec) => {
@@ -53,6 +47,24 @@ export const TeamSpec = Schema.Struct({
 export type TeamSpec = typeof TeamSpec.Type;
 
 export class TeamSpecError extends Data.TaggedError('TeamSpecError')<{ readonly message: string }> {}
+
+const ACCOUNT_REMOVED = "account pins were removed; the account now follows the seat's folder";
+
+const AccountPin = Schema.Struct({ account: Schema.Unknown });
+const WithAccountPins = Schema.Struct({
+  seats: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+});
+
+/** Whether the raw spec sets `account` at team level or on any seat. */
+const hasAccount = (raw: unknown): boolean => {
+  if (Schema.is(AccountPin)(raw)) {
+    return true;
+  }
+  if (!Schema.is(WithAccountPins)(raw) || raw.seats === undefined) {
+    return false;
+  }
+  return raw.seats.some((seat) => Schema.is(AccountPin)(seat));
+};
 
 const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -78,6 +90,9 @@ export const loadTeamSpec = (path: string, overrides: TeamSpecOverrides = {}): E
       try: () => Bun.YAML.parse(text),
       catch: (e) => new TeamSpecError({ message: `invalid YAML in ${specPath}: ${errorMessage(e)}` }),
     });
+    if (hasAccount(raw)) {
+      return yield* new TeamSpecError({ message: ACCOUNT_REMOVED });
+    }
     const decoded = yield* Schema.decodeUnknownEffect(TeamSpec)(raw).pipe(
       Effect.mapError((e) => new TeamSpecError({ message: errorMessage(e) })),
     );

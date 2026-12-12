@@ -386,11 +386,11 @@ Deferred: the Herdr fallback terminal host (until hc fails us; the interface alr
 Phase 2 left a daemon with a seat start route and `crew send`. Phase 3 is two slices, each its own issue and inflow
 plan; slice B depends on slice A.
 
-1. **Run a team.** A team spec in YAML (team name, optional team account, and seats with a name, working folder,
-   guidance file and optional account), validated with Effect Schema. `crew daemon start` / `stop`, `crew up <spec>`,
+1. **Run a team.** A team spec in YAML (team name and seats with a name, working folder and
+   guidance file), validated with Effect Schema. `crew daemon start` / `stop`, `crew up <spec>`,
    `crew down <team>`, `crew ps` (seats, state, inbox counts) and `crew attach <seat>` (a thin wrapper over
    `hc attach`). `crew up` starts seats and waits for each to settle (first idle); a seat stuck on the trust dialog
-   (hc `blocked`) is reported, never waited on to be unblocked. The spec's account pin goes through the `claude-code` adapter (see "Decisions so far").
+   (hc `blocked`) is reported, never waited on to be unblocked.
    Exit: a two-seat team starts from a spec, `crew ps` shows both idle, `crew send` between them works and `crew down`
    stops both; a seat in an untrusted folder is reported as blocked by `crew up`.
 2. **Agents handle their mail.** `crew inbox` for an agent (its seat from `CREW_SEAT`): list its messages, claim
@@ -608,11 +608,16 @@ and failure cases, not code to copy.
   router, state library, component kit or CSS framework.
 - Desktop app (2026-12-11): Tauri 2 wrapping the phase 5 page. GPUI was rejected (no webview; a native rewrite
   would discard the phase 5 page and bring back Rust).
+- Account pins removed (2026-12-12): a team spec with `account` (team or seat) is rejected, and Crew no longer passes
+  `--work` or `--personal`. Crew runs `claude` from PATH, or `CREW_CLAUDE` when set as an override of the launch
+  command. The account follows the seat's folder; picking an account is a separate tool. The `seats.account`
+  column stays, unused.
 - Accounts: launch Claude through a configurable launcher that picks the account from the working folder, so a
   seat's account follows its folder by the same rules as everywhere else.
-  A team spec may pin an account (`account: work` or `personal`, passed as `--work` or `--personal`), with an
-  optional per-seat override. The daemon must remove any inherited `CLAUDE_CONFIG_DIR` from a seat's environment
-  unless the spec pins one: the launcher lets an exported value win, so a daemon started from a personal session
+  ~~A team spec may pin an account (`account: work` or `personal`, passed as `--work` or `--personal`), with an
+  optional per-seat override.~~ Superseded 2026-12-12: pins were removed (see below). The daemon must still remove
+  any inherited `CLAUDE_CONFIG_DIR` from a seat's environment: ~~unless the spec pins one:~~ the launcher lets an
+  exported value win, so a daemon started from a personal session
   would otherwise push every seat onto the personal account. Restores (`claude --resume`) must use the
   same folder, because session transcripts are stored inside it. Crew's own hooks are passed per launch, not written
   into either folder's settings.

@@ -2,7 +2,7 @@ import { Context } from 'effect';
 
 /**
  * The argv that starts a seat's Claude Code: `env` removes every CLAUDE* variable (so the seat is not treated as
- * nested in, or pinned to the account of, whatever started the core), sets CREW_SEAT and CREW_SOCKET, then runs the launcher.
+ * nested in whatever started the core), sets CREW_SEAT and CREW_SOCKET, then runs the launcher.
  * `env` execs its command, so the terminal's program is claude itself.
  */
 export const claudeCodeArgv = (options: {
@@ -12,8 +12,6 @@ export const claudeCodeArgv = (options: {
   readonly socket: string;
   /** The environment the seat would inherit. */
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** The account the seat is pinned to; when set, the launcher gets `--work` or `--personal`. */
-  readonly account?: 'work' | 'personal' | undefined;
   /** The seat's guidance, appended to Claude's system prompt. */
   readonly guidance: string;
   /** The Claude session to resume; when set, the argv gets `--resume <id>`. */
@@ -29,7 +27,6 @@ export const claudeCodeArgv = (options: {
     `CREW_SEAT=${options.seat}`,
     `CREW_SOCKET=${options.socket}`,
     launcher,
-    ...(options.account === undefined ? [] : [`--${options.account}`]),
     ...(options.sessionId === undefined ? [] : ['--resume', options.sessionId]),
     '--settings',
     options.settingsFile,

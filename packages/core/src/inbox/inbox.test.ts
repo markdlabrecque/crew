@@ -283,7 +283,6 @@ describe('Inbox', () => {
           cwd: '/w',
           runtime: 'claude-code',
           team: null,
-          account: null,
           guidance: null,
         },
       ]);
@@ -313,18 +312,18 @@ describe('Inbox', () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
-  it.effect('stores team and account and lists a team', () =>
+  it.effect('stores team and lists a team', () =>
     Effect.gen(function* () {
       const inbox = yield* Inbox;
-      yield* inbox.registerSeat('a', { ...seatRecord, team: 't1', account: 'work' });
+      yield* inbox.registerSeat('a', { ...seatRecord, team: 't1' });
       yield* inbox.registerSeat('b', { ...seatRecord, team: 't1' });
       yield* inbox.registerSeat('c', { ...seatRecord, team: 't2' });
       yield* inbox.registerSeat('d', seatRecord);
       yield* inbox.registerSeat('a', { ...seatRecord, team: 't1' });
       const rows = yield* inbox.seatsOfTeam('t1');
-      expect(rows.map((r) => [r.name, r.team, r.account])).toEqual([
-        ['a', 't1', 'work'],
-        ['b', 't1', null],
+      expect(rows.map((r) => [r.name, r.team])).toEqual([
+        ['a', 't1'],
+        ['b', 't1'],
       ]);
       expect(yield* inbox.seatsOfTeam('none')).toEqual([]);
     }).pipe(Effect.provide(TestLayer)),
