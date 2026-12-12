@@ -240,13 +240,6 @@ export class SeatNotFound extends Schema.TaggedError<SeatNotFound>()(
   }
 }
 
-/** `up` needs an account pin, which only the launcher (`CREW_CLAUDE`) understands. Nothing was started. */
-export class AccountNeedsLauncher extends Schema.TaggedError<AccountNeedsLauncher>()(
-  'AccountNeedsLauncher',
-  { seats: Schema.Array(Schema.String), message: Schema.String },
-  { httpApiStatus: 400 },
-) {}
-
 /** The id is unknown, or the message belongs to another seat. */
 export class InboxMessageNotFound extends Schema.TaggedError<InboxMessageNotFound>()(
   'InboxMessageNotFound',

@@ -37,67 +37,13 @@ describe('claudeCodeArgv', () => {
     ]);
   });
 
-  it('passes --work after the launcher for a work-pinned seat and still removes CLAUDE* variables', () => {
-    expect(
-      claudeCodeArgv({
-        seat: 'dev',
-        settingsFile: '/s.json',
-        socket: '/run/r.sock',
-        guidance: 'G',
-        env,
-        account: 'work',
-      }),
-    ).toEqual([
-      'env',
-      '-u',
-      'CLAUDECODE',
-      '-u',
-      'CLAUDE_CONFIG_DIR',
-      'CREW_SEAT=dev',
-      'CREW_SOCKET=/run/r.sock',
-      '/bin/router',
-      '--work',
-      '--settings',
-      '/s.json',
-      '--append-system-prompt',
-      'G',
-    ]);
-  });
-
-  it('passes --personal after the launcher for a personal-pinned seat and still removes CLAUDE* variables', () => {
-    expect(
-      claudeCodeArgv({
-        seat: 'dev',
-        settingsFile: '/s.json',
-        socket: '/run/r.sock',
-        guidance: 'G',
-        env,
-        account: 'personal',
-      }),
-    ).toEqual([
-      'env',
-      '-u',
-      'CLAUDECODE',
-      '-u',
-      'CLAUDE_CONFIG_DIR',
-      'CREW_SEAT=dev',
-      'CREW_SOCKET=/run/r.sock',
-      '/bin/router',
-      '--personal',
-      '--settings',
-      '/s.json',
-      '--append-system-prompt',
-      'G',
-    ]);
-  });
-
-  it('adds no account flag for an unpinned seat', () => {
+  it('never adds an account flag', () => {
     const argv = claudeCodeArgv({ seat: 'dev', settingsFile: '/s.json', socket: '/run/r.sock', guidance: 'G', env });
     expect(argv).not.toContain('--work');
     expect(argv).not.toContain('--personal');
   });
 
-  it('adds --resume <id> after the account flag when a session id is given', () => {
+  it('adds --resume <id> when a session id is given', () => {
     expect(
       claudeCodeArgv({
         seat: 'dev',
@@ -105,7 +51,6 @@ describe('claudeCodeArgv', () => {
         socket: '/run/r.sock',
         guidance: 'G',
         env,
-        account: 'work',
         sessionId: 'abc',
       }),
     ).toEqual([
@@ -117,7 +62,6 @@ describe('claudeCodeArgv', () => {
       'CREW_SEAT=dev',
       'CREW_SOCKET=/run/r.sock',
       '/bin/router',
-      '--work',
       '--resume',
       'abc',
       '--settings',

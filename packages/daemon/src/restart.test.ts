@@ -236,7 +236,6 @@ interface RestoreOptions {
   readonly fate: Fate;
   readonly stopped?: boolean;
   readonly finishedBeforeDown?: boolean;
-  readonly account?: 'work' | 'personal';
   readonly launcher?: boolean;
   readonly failResume?: boolean;
   readonly mail?: boolean;
@@ -256,7 +255,7 @@ const restore = (options: RestoreOptions) => {
   const env = options.launcher === false ? {} : { CREW_CLAUDE: '/bin/launcher' };
   return Effect.gen(function* () {
     yield* Effect.gen(function* () {
-      yield* startSeat({ seat: 'a@t', cwd: '/w', team: 't', account: options.account, guidance: 'be a' });
+      yield* startSeat({ seat: 'a@t', cwd: '/w', team: 't', guidance: 'be a' });
       yield* sessionStart('a@t', {
         session_id: 'claude-1',
         transcript_path: '/t',
@@ -296,15 +295,13 @@ const restore = (options: RestoreOptions) => {
 };
 
 describe('restoring seats on start', () => {
-  it.live('resumes a seat that is gone, with its stored cwd, account and guidance', () =>
-    restore({ fate: 'gone', account: 'work' }).pipe(
+  it.live('resumes a seat that is gone, with its stored cwd and guidance', () =>
+    restore({ fate: 'gone' }).pipe(
       Effect.tap(({ state, launches }) =>
         Effect.sync(() => {
           expect(launches).toHaveLength(1);
           expect(launches[0]?.cwd).toBe('/w');
-          expect(launches[0]?.argv).toEqual(
-            expect.arrayContaining(['/bin/launcher', '--work', '--resume', 'claude-1', 'be a']),
-          );
+          expect(launches[0]?.argv).toEqual(expect.arrayContaining(['/bin/launcher', '--resume', 'claude-1', 'be a']));
           expect(state).not.toBe('dead');
         }),
       ),
@@ -355,12 +352,13 @@ describe('restoring seats on start', () => {
     ),
   );
 
-  it.live('leaves a pinned seat dead when there is no launcher', () =>
-    restore({ fate: 'gone', account: 'work', launcher: false }).pipe(
+  it.live('resumes a seat with claude from PATH when CREW_CLAUDE is unset', () =>
+    restore({ fate: 'gone', launcher: false }).pipe(
       Effect.tap(({ state, launches }) =>
         Effect.sync(() => {
-          expect(launches).toEqual([]);
-          expect(state).toBe('dead');
+          expect(launches).toHaveLength(1);
+          expect(launches[0]?.argv).toEqual(expect.arrayContaining(['claude', '--resume', 'claude-1']));
+          expect(state).not.toBe('dead');
         }),
       ),
     ),
