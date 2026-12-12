@@ -8,7 +8,7 @@ import { Effect, Layer } from 'effect';
 import type { Duration } from 'effect';
 import { CrewApi } from '@crew/api/http';
 import { resolveHcSession, resolveSocketPath, resolveStateDir } from '@crew/api/schemas';
-import { Inbox, InboxMigrations } from '@crew/core';
+import { crewConfigDir, findCrewBinary, Inbox, InboxMigrations } from '@crew/core';
 
 import { DEFAULT_REDELIVERY_TIMEOUT, DEFAULT_WAKING_TIMEOUT, SeatFollower } from './events.ts';
 import { HandlersLive, restoreSeats } from './handlers.ts';
@@ -22,15 +22,18 @@ const stateDir = resolveStateDir(env);
 // Seats live in a Crew-owned hc session, never the person's default one.
 const hcEnv = { ...env, HC_SESSION: resolveHcSession(env) };
 
-const crewPath = env['CREW_BIN'] ?? Bun.which('crew') ?? '';
+const configDir = crewConfigDir(env);
+const crewLookup = findCrewBinary('crew', { env, configDir });
+const crewPath = crewLookup.path ?? '';
 if (!isAbsolute(crewPath)) {
   process.stderr.write(
-    'crew-daemon: cannot find the crew binary. Set CREW_BIN to its absolute path, or put crew on PATH.\n',
+    `crew-daemon: cannot find the crew binary. Looked in: ${crewLookup.searched.join('; ')}. Set CREW_BIN to its absolute path.\n`,
   );
   process.exit(1);
 }
+const hookBinary = findCrewBinary('crew-hook', { env, configDir }).path ?? 'crew-hook';
 
-const settingsFile = writeHookSettings(stateDir, { hookBinary: env['CREW_HOOK'] ?? 'crew-hook', crewPath, socket });
+const settingsFile = writeHookSettings(stateDir, { hookBinary, crewPath, socket });
 
 // A socket file left by a crashed daemon would make the bind fail.
 rmSync(socket, { force: true });
