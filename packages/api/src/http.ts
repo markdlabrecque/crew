@@ -4,7 +4,6 @@ import { Schema } from 'effect';
 import {
   SendRequest,
   SendResponse,
-  AccountNeedsLauncher,
   DownRequest,
   DownResponse,
   InboxListResponse,
@@ -82,7 +81,6 @@ export const TeamsGroup = HttpApiGroup.make('teams').add(
   HttpApiEndpoint.post('up', '/teams/up', {
     payload: UpRequest,
     success: UpResponse,
-    error: AccountNeedsLauncher,
   }),
   HttpApiEndpoint.post('down', '/teams/down', { payload: DownRequest, success: DownResponse }),
   HttpApiEndpoint.get('messages', '/teams/:team/messages', {

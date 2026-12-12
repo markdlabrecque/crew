@@ -20,7 +20,6 @@ const setup = (yaml: string, guidance = true): string => {
 
 const valid = `
 team: demo
-account: work
 seats:
   - name: lead
     cwd: ./repo
@@ -28,7 +27,6 @@ seats:
   - name: dev
     cwd: /abs/repo
     guidance: guidance/lead.md
-    account: personal
 `;
 
 const failure = (file: string) => Effect.runPromise(Effect.flip(loadTeamSpec(file)));
@@ -42,7 +40,6 @@ describe('loadTeamSpec', () => {
     expect(spec.seats[0]?.cwd).toBe(join(dir, 'repo'));
     expect(spec.seats[0]?.guidance).toBe(join(dir, 'guidance', 'lead.md'));
     expect(spec.seats[1]?.cwd).toBe('/abs/repo');
-    expect(spec.seats[1]?.account).toBe('personal');
   });
 
   it('rejects a seat without a name', async () => {
@@ -51,9 +48,12 @@ describe('loadTeamSpec', () => {
     expect(err.message).toContain('name');
   });
 
-  it('rejects an unknown account', async () => {
-    const err = await failure(setup(valid.replace('work', 'weekend')));
-    expect(err.message).toContain('account');
+  it('rejects an account pin at team or seat level', async () => {
+    const message = "account pins were removed; the account now follows the seat's folder";
+    expect((await failure(setup(valid.replace('team: demo', 'team: demo\naccount: work')))).message).toBe(message);
+    expect((await failure(setup(valid.replace('name: dev', 'name: dev\n    account: personal')))).message).toBe(
+      message,
+    );
   });
 
   it('rejects a missing guidance file', async () => {
