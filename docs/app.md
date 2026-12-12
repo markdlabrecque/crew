@@ -10,8 +10,11 @@ stopped. If `crew daemon start` exits non-zero, the app prints its stderr and ex
 Both sidecars get the app's environment unchanged. The app doesn't need a shell for the daemon to find its binaries:
 `crew daemon start` looks for `crew-daemon` (and the daemon for `crew` and `crew-hook`) in `CREW_DAEMON` / `CREW_BIN` /
 `CREW_HOOK`, beside the running binary, in `~/.config/crew/bin` (`$XDG_CONFIG_HOME/crew/bin`), then on PATH. User
-variables for the daemon (`HC_SESSION`, `CREW_STATE_DIR` and so on) go in `~/.config/crew/daemon.env`, as `KEY=VALUE`
-lines (`#` comments, a leading `~/` expands). A variable already set in the environment wins over the file.
+variables that only the daemon needs (`CREW_CLAUDE`, or variables the seats' Claude processes should inherit) go in
+`~/.config/crew/daemon.env`, as `KEY=VALUE` lines (`#` comments, a leading `~/` expands). Only `crew daemon start` reads
+that file. `CREW_STATE_DIR`, `CREW_SOCKET` and `HC_SESSION` are also read by the other crew commands (`crew daemon
+stop`, `crew send`, `crew attach`, `crew ui` and so on), so set those in the shell or launcher environment, not only in
+`daemon.env`. A variable already set in the environment wins over the file.
 
 ## Build
 
@@ -34,7 +37,7 @@ The binary is `packages/app/src-tauri/target/release/crew-app`, with the sidecar
 
 ## Run
 
-Launch it from a shell, or from a launcher when the settings above live in `daemon.env`:
+Launch it from a shell, or from a launcher whose environment is already right:
 
 ```sh
 packages/app/src-tauri/target/release/crew-app
