@@ -42,7 +42,7 @@ Stop publishing with `tailscale serve reset`.
 
 ## Manual check
 
-1. Start the daemon and a team (`crew daemon start`, `crew up <spec>`), then `crew ui`.
+1. Start the daemon and a team (`crew daemon start`, `crew up` in the project folder, or `crew up <spec>`), then `crew ui`.
 2. Run `tailscale serve --bg https / http://127.0.0.1:7420`.
 3. On another device on the tailnet, open the URL from `tailscale serve status`.
 4. You should see the team and its seats, with states that update. Open a seat, type a message in its
