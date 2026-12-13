@@ -8,9 +8,7 @@ describe('seatNotice', () => {
     );
   });
   it('tells how to bring back a dead seat', () => {
-    expect(seatNotice('team-a-1', 'dead')).toBe(
-      "Not running. Bring it back with `crew up <spec>`, using the team's spec file.",
-    );
+    expect(seatNotice('team-a-1', 'dead')).toBe('Not running. Bring it back with `crew up` in its project folder.');
   });
   it('is empty for busy, idle and waking', () => {
     expect(seatNotice('s', 'busy')).toBeUndefined();

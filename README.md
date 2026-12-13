@@ -24,6 +24,19 @@ ln -s "$PWD/skills/hermes/crew" ~/.hermes/skills/crew
 
 In a new Hermes session, `hermes skills list` shows `crew`.
 
+## The `.crew/` folder
+
+A project keeps its team in `.crew/` at its root:
+
+```
+.crew/team.yaml
+.crew/guidance/<seat>.md
+```
+
+`crew up` with no arguments finds `.crew/team.yaml` from the project folder or any subfolder, looking upward and
+stopping at the folder that holds `.git`. A seat's `cwd` is optional and defaults to the project root (the parent of
+`.crew/`); a relative `cwd` is resolved against the `.crew/` folder.
+
 ## Moving from Rigs
 
 Crew was called Rigs, with the CLI `rig`. Do these steps in order on a machine that ran Rigs:
@@ -35,7 +48,7 @@ Crew was called Rigs, with the CLI `rig`. Do these steps in order on a machine t
 5. Rename any exported `RIGS_*` variables to `CREW_*` (for example `RIGS_CLAUDE` becomes `CREW_CLAUDE`).
 6. Relink the Hermes skill to `skills/hermes/crew` (see Hermes above), and remove the old `~/.hermes/skills/rigs` link.
 7. Run `crew daemon start`. It moves `~/.local/state/rigs` to `~/.local/state/crew`.
-8. Run `crew up <team spec>` for each team. It resumes the team's seats with their old Claude sessions.
+8. Run `crew up` (in the project folder) or `crew up <spec>` for each team. It resumes the team's seats with their old Claude sessions.
 9. If you use the desktop app, rebuild it (see [docs/app.md](docs/app.md)).
 
 Renaming the GitHub repository and the checkout folder is done by hand.
