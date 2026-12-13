@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 
 import { Data, Effect, Schema } from 'effect';
 
@@ -18,7 +18,14 @@ export const SeatSpec = Schema.Struct({
 });
 export type SeatSpec = typeof SeatSpec.Type;
 
-const uniqueSeatNames = Schema.makeFilter<ReadonlyArray<SeatSpec>>((seats) => {
+/** A seat as written in a spec file: `cwd` may be left out. */
+const SeatFile = Schema.Struct({
+  name: Name,
+  cwd: Schema.optionalKey(Schema.String),
+  guidance: Schema.String,
+});
+
+const uniqueSeatNames = Schema.makeFilter<ReadonlyArray<{ readonly name: string }>>((seats) => {
   const seen = new Set<string>();
   for (const seat of seats) {
     if (seen.has(seat.name)) {
@@ -45,6 +52,11 @@ export const TeamSpec = Schema.Struct({
   }),
 );
 export type TeamSpec = typeof TeamSpec.Type;
+
+const TeamFile = Schema.Struct({
+  team: Name,
+  seats: Schema.Array(SeatFile).check(Schema.isNonEmpty(), uniqueSeatNames),
+});
 
 export class TeamSpecError extends Data.TaggedError('TeamSpecError')<{ readonly message: string }> {}
 
@@ -76,7 +88,8 @@ export interface TeamSpecOverrides {
 
 /**
  * Reads a team spec file. Relative `cwd` and `guidance` paths are resolved against the spec's folder, and every
- * guidance file must exist. `overrides.cwd` replaces every seat's cwd and is resolved against the current folder,
+ * guidance file must exist. A seat without `cwd` gets the project root: the parent of the spec's folder when that
+ * folder is named `.crew`, otherwise the spec's folder. `overrides.cwd` replaces every seat's cwd and is resolved against the current folder,
  * not the spec's folder; `overrides.team` replaces the team; the result is validated like the file.
  */
 export const loadTeamSpec = (path: string, overrides: TeamSpecOverrides = {}): Effect.Effect<TeamSpec, TeamSpecError> =>
@@ -93,13 +106,19 @@ export const loadTeamSpec = (path: string, overrides: TeamSpecOverrides = {}): E
     if (hasAccount(raw)) {
       return yield* new TeamSpecError({ message: ACCOUNT_REMOVED });
     }
-    const decoded = yield* Schema.decodeUnknownEffect(TeamSpec)(raw).pipe(
+    const decoded = yield* Schema.decodeUnknownEffect(TeamFile)(raw).pipe(
       Effect.mapError((e) => new TeamSpecError({ message: errorMessage(e) })),
     );
     const base = dirname(specPath);
+    const projectRoot = basename(base) === '.crew' ? dirname(base) : base;
     const seats = decoded.seats.map((seat) => ({
       ...seat,
-      cwd: overrides.cwd === undefined ? resolve(base, seat.cwd) : resolve(overrides.cwd),
+      cwd:
+        overrides.cwd !== undefined
+          ? resolve(overrides.cwd)
+          : seat.cwd === undefined
+            ? projectRoot
+            : resolve(base, seat.cwd),
       guidance: resolve(base, seat.guidance),
     }));
     for (const seat of seats) {
@@ -113,4 +132,25 @@ export const loadTeamSpec = (path: string, overrides: TeamSpecOverrides = {}): E
       seats,
     }).pipe(Effect.mapError((e) => new TeamSpecError({ message: errorMessage(e) })));
     return spec;
+  });
+
+/**
+ * Finds the team spec for a folder: the nearest `.crew/team.yaml` in it or a parent, stopping at the first folder
+ * holding `.git` (a folder or a file) or at the filesystem root.
+ */
+export const findTeamSpec = (start: string): Effect.Effect<string, TeamSpecError> =>
+  Effect.suspend(() => {
+    let dir = resolve(start);
+    for (;;) {
+      const candidate = resolve(dir, '.crew', 'team.yaml');
+      if (existsSync(candidate)) {
+        return Effect.succeed(candidate);
+      }
+      if (existsSync(resolve(dir, '.git')) || dirname(dir) === dir) {
+        return Effect.fail(
+          new TeamSpecError({ message: `no .crew/team.yaml found from ${resolve(start)} up to ${dir}` }),
+        );
+      }
+      dir = dirname(dir);
+    }
   });

@@ -8,7 +8,7 @@ export const seatNotice = (seat: string, state: SeatState): string | undefined =
     case 'blocked':
       return `Waiting on a prompt in its terminal. Answer it with \`crew attach ${seat}\` (Ctrl+\\ to detach).`;
     case 'dead':
-      return "Not running. Bring it back with `crew up <spec>`, using the team's spec file.";
+      return 'Not running. Bring it back with `crew up` in its project folder.';
     case 'busy':
     case 'idle':
     case 'waking':

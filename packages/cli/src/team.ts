@@ -1,11 +1,11 @@
 import { resolveSocketPath } from '@crew/api/schemas';
-import { loadTeamSpec } from '@crew/core';
+import { findTeamSpec, loadTeamSpec } from '@crew/core';
 import type { TeamSpecOverrides } from '@crew/core';
 import { Effect } from 'effect';
 
 import { makeClient, withDaemon } from '@crew/api/client';
 
-export const upUsage = 'usage: crew up <spec> [--cwd <folder>] [--team <name>]';
+export const upUsage = 'usage: crew up [<spec>] [--cwd <folder>] [--team <name>]';
 export const downUsage = 'usage: crew down <team>';
 export const psUsage = 'usage: crew ps [--seat <seat>]';
 
@@ -31,10 +31,13 @@ const finish = async (command: string, socket: string, run: () => Promise<Outcom
   }
 };
 
-const up = (spec: string, overrides: TeamSpecOverrides, socket: string) =>
+const up = (spec: string | undefined, overrides: TeamSpecOverrides, socket: string) =>
   Effect.gen(function* () {
     const client = yield* makeClient;
-    const decoded = yield* loadTeamSpec(spec, overrides).pipe(Effect.result);
+    const decoded = yield* Effect.gen(function* () {
+      const path = spec ?? (yield* findTeamSpec(process.cwd()));
+      return yield* loadTeamSpec(path, overrides);
+    }).pipe(Effect.result);
     if (decoded._tag === 'Failure') {
       return { out: '', err: `crew: ${decoded.failure.message}\n`, code: 1 } satisfies Outcome;
     }
@@ -66,7 +69,7 @@ const up = (spec: string, overrides: TeamSpecOverrides, socket: string) =>
     } satisfies Outcome;
   }).pipe((effect) => withDaemon(socket, effect));
 
-/** `crew up <spec>`: resolves to the exit code. */
+/** `crew up [<spec>]`: resolves to the exit code. */
 export const runUp = async (args: ReadonlyArray<string>, env: Env) => {
   let cwd: string | undefined;
   let team: string | undefined;
@@ -95,7 +98,7 @@ export const runUp = async (args: ReadonlyArray<string>, env: Env) => {
     }
   }
   const [spec] = positional;
-  if (spec === undefined || positional.length > 1) {
+  if (positional.length > 1) {
     process.stderr.write(`${upUsage}\n`);
     return 2;
   }

@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -15,8 +16,9 @@ import { Schema } from 'effect';
 
 const main = join(import.meta.dirname, 'main.ts');
 
-const runCrew = async (args: ReadonlyArray<string>, env: Record<string, string>) => {
+const runCrew = async (args: ReadonlyArray<string>, env: Record<string, string>, cwd = process.cwd()) => {
   const proc = Bun.spawn(['bun', main, ...args], {
+    cwd,
     stdout: 'pipe',
     stderr: 'pipe',
     env: { PATH: process.env['PATH'] ?? '', ...env },
@@ -452,11 +454,48 @@ describe('crew up, down, ps', () => {
     }
   });
 
+  it('up with no spec finds .crew/team.yaml from a subfolder', async () => {
+    mkdirSync(join(dir, '.crew', 'guidance'), { recursive: true });
+    mkdirSync(join(dir, 'sub'));
+    writeFileSync(join(dir, '.crew', 'guidance', 'a.md'), 'guide');
+    writeFileSync(join(dir, '.crew', 'team.yaml'), 'team: t\nseats:\n  - name: a\n    guidance: guidance/a.md\n');
+    const socket = join(dir, 'fake.sock');
+    const seen: Array<string> = [];
+    const server = serve(socket, seen, reply('fresh'));
+    try {
+      const result = await runCrew(['up'], { CREW_SOCKET: socket }, join(dir, 'sub'));
+      expect(result.code).toBe(0);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toContain(`"cwd":${JSON.stringify(realpathSync(dir))}`);
+    } finally {
+      await server.stop(true);
+    }
+  });
+
+  it('up with no spec and none found fails without calling the daemon', async () => {
+    mkdirSync(join(dir, '.git'));
+    const socket = join(dir, 'fake.sock');
+    const seen: Array<string> = [];
+    const server = serve(socket, seen, new Map());
+    try {
+      const result = await runCrew(['up'], { CREW_SOCKET: socket }, dir);
+      expect(result.code).not.toBe(0);
+      expect(result.stderr).toContain('crew: no .crew/team.yaml found from');
+      expect(seen).toEqual([]);
+    } finally {
+      await server.stop(true);
+    }
+  });
+
   it('up with bad flags prints usage and exits 2', async () => {
-    for (const args of [['up', 'x.yaml', '--team'], ['up', 'x.yaml', '--bogus'], ['up', '--cwd', 'd'], ['up']]) {
+    for (const args of [
+      ['up', 'x.yaml', '--team'],
+      ['up', 'x.yaml', '--bogus'],
+      ['up', 'a.yaml', 'b.yaml'],
+    ]) {
       const result = await runCrew(args, {});
       expect(result.code).toBe(2);
-      expect(result.stderr).toContain('usage: crew up <spec> [--cwd <folder>] [--team <name>]');
+      expect(result.stderr).toContain('usage: crew up [<spec>] [--cwd <folder>] [--team <name>]');
     }
   });
 

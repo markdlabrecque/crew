@@ -1,11 +1,11 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { describe, expect, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
-import { loadTeamSpec } from './team-spec.ts';
+import { findTeamSpec, loadTeamSpec } from './team-spec.ts';
 
 const setup = (yaml: string, guidance = true): string => {
   const dir = mkdtempSync(join(tmpdir(), 'team-spec-'));
@@ -110,5 +110,85 @@ describe('loadTeamSpec', () => {
   it('reports YAML parse errors', async () => {
     const err = await failure(setup('team: [unclosed'));
     expect(err.message).toContain('invalid YAML');
+  });
+});
+
+const tmp = () => mkdtempSync(join(tmpdir(), 'team-spec-'));
+
+const crewSpec = (root: string, seats: string): string => {
+  mkdirSync(join(root, '.crew', 'guidance'), { recursive: true });
+  writeFileSync(join(root, '.crew', 'guidance', 'lead.md'), 'lead');
+  const file = join(root, '.crew', 'team.yaml');
+  writeFileSync(file, `team: t\nseats:\n${seats}`);
+  return file;
+};
+
+describe('optional seat cwd', () => {
+  it('defaults to the parent of a .crew folder', async () => {
+    const root = tmp();
+    const file = crewSpec(root, '  - name: lead\n    guidance: guidance/lead.md\n');
+    const spec = await Effect.runPromise(loadTeamSpec(file));
+    expect(spec.seats[0]?.cwd).toBe(root);
+  });
+
+  it('defaults to the spec folder outside .crew', async () => {
+    const file = setup('team: t\nseats:\n  - name: lead\n    guidance: guidance/lead.md\n');
+    const spec = await Effect.runPromise(loadTeamSpec(file));
+    expect(spec.seats[0]?.cwd).toBe(dirname(file));
+  });
+
+  it('keeps a given relative cwd against the spec folder, and --cwd overrides', async () => {
+    const root = tmp();
+    const file = crewSpec(root, '  - name: lead\n    cwd: sub\n    guidance: guidance/lead.md\n');
+    expect((await Effect.runPromise(loadTeamSpec(file))).seats[0]?.cwd).toBe(join(root, '.crew', 'sub'));
+    expect((await Effect.runPromise(loadTeamSpec(file, { cwd: '/w' }))).seats[0]?.cwd).toBe('/w');
+  });
+
+  it("gives every seat of the repo's .crew/team.yaml the repo root", async () => {
+    const repo = join(import.meta.dirname, '..', '..', '..');
+    const spec = await Effect.runPromise(loadTeamSpec(join(repo, '.crew', 'team.yaml')));
+    expect(spec.seats.length).toBeGreaterThan(0);
+    expect(spec.seats.every((seat) => seat.cwd === repo)).toBe(true);
+  });
+});
+
+const find = (start: string) => Effect.runPromise(Effect.result(findTeamSpec(start)));
+
+describe('findTeamSpec', () => {
+  const seats = '  - name: lead\n    guidance: guidance/lead.md\n';
+
+  it('finds it in the current folder', async () => {
+    const root = tmp();
+    const file = crewSpec(root, seats);
+    const result = await find(root);
+    expect(result._tag === 'Success' && result.success).toBe(file);
+  });
+
+  it('finds it in a parent', async () => {
+    const root = tmp();
+    const file = crewSpec(root, seats);
+    const sub = join(root, 'a', 'b');
+    mkdirSync(sub, { recursive: true });
+    const result = await find(sub);
+    expect(result._tag === 'Success' && result.success).toBe(file);
+  });
+
+  it('stops at the git root', async () => {
+    const root = tmp();
+    crewSpec(root, seats);
+    const repo = join(root, 'repo');
+    mkdirSync(join(repo, 'sub'), { recursive: true });
+    writeFileSync(join(repo, '.git'), 'gitdir: x');
+    const result = await find(join(repo, 'sub'));
+    expect(result._tag === 'Failure' && result.failure.message).toBe(
+      `no .crew/team.yaml found from ${join(repo, 'sub')} up to ${repo}`,
+    );
+  });
+
+  it('fails when none is found', async () => {
+    const root = tmp();
+    mkdirSync(join(root, '.git'));
+    const result = await find(root);
+    expect(result._tag).toBe('Failure');
   });
 });
